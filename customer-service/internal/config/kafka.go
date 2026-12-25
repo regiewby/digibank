@@ -1,12 +1,12 @@
 package config
 
 import (
-	"customer-service/internal/server/config"
 	"log/slog"
 	"os"
 	"strings"
 
 	"github.com/IBM/sarama"
+	"github.com/regiewby/digibank/customer-service/internal/server/config"
 )
 
 func NewKafkaConsumerGroup(appConfig *config.AppConfig, log *slog.Logger) sarama.ConsumerGroup {

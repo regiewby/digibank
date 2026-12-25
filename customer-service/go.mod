@@ -1,4 +1,4 @@
-module customer-service
+module github.com/regiewby/digibank/customer-service
 
 go 1.26.10
 

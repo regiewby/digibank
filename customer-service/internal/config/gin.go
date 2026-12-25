@@ -1,13 +1,13 @@
 package config
 
 import (
-	"customer-service/internal/server/config"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/regiewby/digibank/customer-service/internal/server/config"
 )
 
 // NewGinEngine initializes and configures a new Gin engine with middleware

@@ -1,12 +1,12 @@
 package config
 
 import (
-	"customer-service/internal/server/config"
 	"log/slog"
 
 	"github.com/IBM/sarama"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"github.com/regiewby/digibank/customer-service/internal/server/config"
 	"gorm.io/gorm"
 )
 

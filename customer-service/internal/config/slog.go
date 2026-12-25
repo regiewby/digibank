@@ -2,13 +2,14 @@ package config
 
 import (
 	"context"
-	"customer-service/internal/server/config"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"runtime"
 	"strings"
+
+	"github.com/regiewby/digibank/customer-service/internal/server/config"
 )
 
 func NewLogger(appCfg *config.AppConfig) *slog.Logger {

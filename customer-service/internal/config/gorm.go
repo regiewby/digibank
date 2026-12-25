@@ -1,13 +1,13 @@
 package config
 
 import (
-	"customer-service/internal/server/config"
 	"fmt"
 	"log/slog"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/regiewby/digibank/customer-service/internal/server/config"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"

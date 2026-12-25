@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"customer-service/internal/server/config"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,6 +9,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/regiewby/digibank/customer-service/internal/server/config"
 )
 
 const (

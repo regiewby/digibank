@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
-	"customer-service/internal/config"
-	"customer-service/internal/server"
 	"fmt"
 	"os"
+
+	"github.com/regiewby/digibank/customer-service/internal/config"
+	"github.com/regiewby/digibank/customer-service/internal/server"
 )
 
 func main() {

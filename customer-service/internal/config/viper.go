@@ -1,11 +1,11 @@
 package config
 
 import (
-	"customer-service/internal/server/config"
 	"encoding/json"
 	"fmt"
 	"os"
 
+	"github.com/regiewby/digibank/customer-service/internal/server/config"
 	"github.com/spf13/viper"
 )
 
