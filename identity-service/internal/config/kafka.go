@@ -1,19 +1,17 @@
 package config
 
 import (
-	"log/slog"
 	"os"
 	"strings"
 
 	"github.com/IBM/sarama"
+	"github.com/regiewby/digibank/common/slog"
 	"github.com/regiewby/digibank/identity-service/internal/server/config"
 )
 
-func NewKafkaConsumerGroup(appConfig *config.AppConfig, log *slog.Logger) sarama.ConsumerGroup {
-	if log == nil {
-		log = slog.Default()
-	}
+const kafkaLogTag = "config.kafka"
 
+func NewKafkaConsumerGroup(appConfig *config.AppConfig) sarama.ConsumerGroup {
 	saramaConfig := sarama.NewConfig()
 	saramaConfig.Consumer.Return.Errors = true
 
@@ -25,7 +23,7 @@ func NewKafkaConsumerGroup(appConfig *config.AppConfig, log *slog.Logger) sarama
 
 	brokers := parseBrokers(appConfig.Kafka.BootstrapServers)
 	if len(brokers) == 0 {
-		log.Error("kafka bootstrap servers not configured")
+		slog.Default().Error(kafkaLogTag, "kafka bootstrap servers not configured")
 		os.Exit(1)
 	}
 
@@ -33,21 +31,17 @@ func NewKafkaConsumerGroup(appConfig *config.AppConfig, log *slog.Logger) sarama
 
 	consumerGroup, err := sarama.NewConsumerGroup(brokers, groupID, saramaConfig)
 	if err != nil {
-		log.Error("failed to create kafka consumer group", "error", err)
+		slog.Default().Error(kafkaLogTag, "failed to create kafka consumer group", slog.Err(err))
 		os.Exit(1)
 	}
 
-	log.Info("Kafka consumer group initialized", "brokers", brokers, "group_id", groupID)
+	slog.Default().Info(kafkaLogTag, "Kafka consumer group initialized", slog.Any("brokers", brokers), slog.String("group_id", groupID))
 	return consumerGroup
 }
 
-func NewKafkaProducer(appConfig *config.AppConfig, log *slog.Logger) sarama.SyncProducer {
-	if log == nil {
-		log = slog.Default()
-	}
-
+func NewKafkaProducer(appConfig *config.AppConfig) sarama.SyncProducer {
 	if !appConfig.Kafka.ProducerEnabled {
-		log.Info("Kafka producer is disabled")
+		slog.Default().Info(kafkaLogTag, "Kafka producer is disabled")
 		return nil
 	}
 
@@ -58,17 +52,17 @@ func NewKafkaProducer(appConfig *config.AppConfig, log *slog.Logger) sarama.Sync
 
 	brokers := parseBrokers(appConfig.Kafka.BootstrapServers)
 	if len(brokers) == 0 {
-		log.Error("kafka bootstrap servers not configured")
+		slog.Default().Error(kafkaLogTag, "kafka bootstrap servers not configured")
 		os.Exit(1)
 	}
 
 	producer, err := sarama.NewSyncProducer(brokers, saramaConfig)
 	if err != nil {
-		log.Error("failed to create kafka producer", "error", err)
+		slog.Default().Error(kafkaLogTag, "failed to create kafka producer", slog.Err(err))
 		os.Exit(1)
 	}
 
-	log.Info("Kafka producer initialized", "brokers", brokers)
+	slog.Default().Info(kafkaLogTag, "Kafka producer initialized", slog.Any("brokers", brokers))
 	return producer
 }
 

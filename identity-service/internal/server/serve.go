@@ -4,16 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/regiewby/digibank/common/slog"
 	"github.com/regiewby/digibank/identity-service/internal/server/config"
 )
 
 const (
+	serverLogTag           = "server"
 	defaultPort            = 8080
 	defaultReadTimeout     = 15 * time.Second
 	defaultWriteTimeout    = 15 * time.Second
@@ -22,11 +23,7 @@ const (
 )
 
 // Serve starts the HTTP server with graceful shutdown on SIGINT/SIGTERM.
-func Serve(handler http.Handler, appConfig *config.AppConfig, log *slog.Logger, cleanups ...func(context.Context) error) error {
-	if log == nil {
-		log = slog.Default()
-	}
-
+func Serve(handler http.Handler, appConfig *config.AppConfig, cleanups ...func(context.Context) error) error {
 	addr := getAddr(appConfig)
 
 	srv := &http.Server{
@@ -43,7 +40,7 @@ func Serve(handler http.Handler, appConfig *config.AppConfig, log *slog.Logger, 
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("starting HTTP server", "addr", srv.Addr)
+		slog.Default().Info(serverLogTag, "starting HTTP server", slog.String("addr", srv.Addr))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -57,7 +54,7 @@ func Serve(handler http.Handler, appConfig *config.AppConfig, log *slog.Logger, 
 		}
 		return fmt.Errorf("http server error: %w", err)
 	case <-signalCtx.Done():
-		log.Info("shutdown signal received, draining in-flight requests...")
+		slog.Default().Info(serverLogTag, "shutdown signal received, draining in-flight requests...")
 		stop()
 	}
 
@@ -66,7 +63,7 @@ func Serve(handler http.Handler, appConfig *config.AppConfig, log *slog.Logger, 
 
 	var shutdownErrs []error
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Error("forced server shutdown", "error", err)
+		slog.FromContext(shutdownCtx).Error(serverLogTag, "forced server shutdown", slog.Err(err))
 		shutdownErrs = append(shutdownErrs, fmt.Errorf("server shutdown: %w", err))
 	}
 
@@ -75,7 +72,7 @@ func Serve(handler http.Handler, appConfig *config.AppConfig, log *slog.Logger, 
 			continue
 		}
 		if err := cleanup(shutdownCtx); err != nil {
-			log.Error("cleanup failed", "error", err)
+			slog.FromContext(shutdownCtx).Error(serverLogTag, "cleanup failed", slog.Err(err))
 			shutdownErrs = append(shutdownErrs, err)
 		}
 	}
@@ -84,7 +81,7 @@ func Serve(handler http.Handler, appConfig *config.AppConfig, log *slog.Logger, 
 		return err
 	}
 
-	log.Info("server exited gracefully")
+	slog.Default().Info(serverLogTag, "server exited gracefully")
 	return nil
 }
 

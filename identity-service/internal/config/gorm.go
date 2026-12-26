@@ -2,23 +2,21 @@ package config
 
 import (
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/regiewby/digibank/common/slog"
 	"github.com/regiewby/digibank/identity-service/internal/server/config"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-func NewDatabase(appConfig *config.AppConfig, log *slog.Logger) *gorm.DB {
-	if log == nil {
-		log = slog.Default()
-	}
+const gormLogTag = "config.gorm"
 
-	log.Info("Initializing database connections...")
+func NewDatabase(appConfig *config.AppConfig) *gorm.DB {
+	slog.Default().Info(gormLogTag, "Initializing database connections...")
 	username := appConfig.Database.Username
 	password := appConfig.Database.Password
 	host := appConfig.Database.Host
@@ -30,7 +28,7 @@ func NewDatabase(appConfig *config.AppConfig, log *slog.Logger) *gorm.DB {
 
 	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=True&loc=Local", username, password, host, port, database)
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
-		Logger: logger.New(&slogWriter{Logger: log}, logger.Config{
+		Logger: logger.New(&slogWriter{}, logger.Config{
 			SlowThreshold:             time.Second * 5,
 			Colorful:                  false,
 			IgnoreRecordNotFoundError: true,
@@ -39,13 +37,13 @@ func NewDatabase(appConfig *config.AppConfig, log *slog.Logger) *gorm.DB {
 		}),
 	})
 	if err != nil {
-		log.Error("failed to connect database", "error", err)
+		slog.Default().Error(gormLogTag, "failed to connect database", slog.Err(err))
 		os.Exit(1)
 	}
 
 	connection, err := db.DB()
 	if err != nil {
-		log.Error("failed to get sql.DB from gorm", "error", err)
+		slog.Default().Error(gormLogTag, "failed to get sql.DB from gorm", slog.Err(err))
 		os.Exit(1)
 	}
 
@@ -56,10 +54,8 @@ func NewDatabase(appConfig *config.AppConfig, log *slog.Logger) *gorm.DB {
 	return db
 }
 
-type slogWriter struct {
-	Logger *slog.Logger
-}
+type slogWriter struct{}
 
 func (l *slogWriter) Printf(message string, args ...any) {
-	l.Logger.Debug(strings.TrimRight(fmt.Sprintf(message, args...), "\n"))
+	slog.Default().Debug("gorm", strings.TrimRight(fmt.Sprintf(message, args...), "\n"))
 }

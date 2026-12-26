@@ -1,0 +1,134 @@
+name: Go Services CI/CD
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: go-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  changes:
+    name: Detect changed Go modules
+    runs-on: ubuntu-latest
+    outputs:
+      common: ${{ steps.filter.outputs.common }}
+      identity-service: ${{ steps.filter.outputs.identity-service }}
+      customer-service: ${{ steps.filter.outputs.customer-service }}
+      application-service: ${{ steps.filter.outputs.application-service }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect modified paths
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            common:
+              - 'common/**'
+              - 'apps-ci/**'
+              - '.github/workflows/_go-service-ci.yml'
+              - '.github/workflows/ci-go-services.yml'
+            identity-service:
+              - 'identity-service/**'
+              - 'apps-ci/**'
+              - '.github/workflows/_go-service-ci.yml'
+              - '.github/workflows/ci-go-services.yml'
+            customer-service:
+              - 'customer-service/**'
+              - 'apps-ci/**'
+              - '.github/workflows/_go-service-ci.yml'
+              - '.github/workflows/ci-go-services.yml'
+            application-service:
+              - 'application-service/**'
+              - 'apps-ci/**'
+              - '.github/workflows/_go-service-ci.yml'
+              - '.github/workflows/ci-go-services.yml'
+
+  common:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.common == 'true'
+    uses: ./.github/workflows/_go-service-ci.yml
+    with:
+      service-dir: common
+      service-name: common
+
+  identity-service:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.identity-service == 'true'
+    uses: ./.github/workflows/_go-service-ci.yml
+    with:
+      service-dir: identity-service
+      service-name: identity-service
+      dockerfile: identity-service/deploy/docker/identity-service/Dockerfile
+      service-port: "8082"
+      push-image: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    secrets: inherit
+
+  customer-service:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.customer-service == 'true'
+    uses: ./.github/workflows/_go-service-ci.yml
+    with:
+      service-dir: customer-service
+      service-name: customer-service
+      dockerfile: apps-ci/docker/go-service.Dockerfile
+      service-port: "8086"
+      push-image: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    secrets: inherit
+
+  application-service:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.application-service == 'true'
+    uses: ./.github/workflows/_go-service-ci.yml
+    with:
+      service-dir: application-service
+      service-name: application-service
+      dockerfile: apps-ci/docker/go-service.Dockerfile
+      service-port: "8081"
+      push-image: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    secrets: inherit
+
+  ci-gate:
+    name: CI Gate
+    needs:
+      - changes
+      - common
+      - identity-service
+      - customer-service
+      - application-service
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all triggered CI jobs succeeded
+        run: |
+          results=(
+            "changes:${{ needs.changes.result }}"
+            "common:${{ needs.common.result }}"
+            "identity-service:${{ needs.identity-service.result }}"
+            "customer-service:${{ needs.customer-service.result }}"
+            "application-service:${{ needs.application-service.result }}"
+          )
+          failed=0
+          for entry in "${results[@]}"; do
+            name="${entry%%:*}"
+            status="${entry#*:}"
+            echo " - ${name}: ${status}"
+            if [[ "${status}" != "success" && "${status}" != "skipped" ]]; then
+              failed=1
+            fi
+          done
+          if [[ "${failed}" -ne 0 ]]; then
+            echo "::error::CI Gate failed — one or more CI/CD jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "All triggered CI/CD jobs passed!"

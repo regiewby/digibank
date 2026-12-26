@@ -1,0 +1,1151 @@
+openapi: 3.0.3
+info:
+  title: Digibank Identity Service API
+  version: 1.0.0
+  description: >
+    Manages user identities, authentication, MFA/OTP verification, device binding,
+    transaction PIN verification, and session lifecycle (JWT access tokens + rotating
+    refresh tokens) for Digibank.
+
+servers:
+  - url: http://localhost:8082
+    description: Local development server
+
+tags:
+  - name: Auth
+    description: Registration, login, token refresh, and logout
+  - name: OTP
+    description: OTP challenge issuance and verification
+  - name: Identity
+    description: Current user identity profile, password, and transaction PIN management
+  - name: Sessions
+    description: Active session inspection and revocation
+  - name: Devices
+    description: Registered and trusted device management
+  - name: Internal
+    description: Service-to-service endpoints (API Gateway, application-service, customer-service, payment-service)
+  - name: System
+    description: Health checks and JWKS discovery
+
+paths:
+  # ---------------------------------------------------------------------------
+  # System & JWKS
+  # ---------------------------------------------------------------------------
+  /health:
+    get:
+      tags: [System]
+      summary: Service health check
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: identity-service
+                  time:
+                    type: string
+                    format: date-time
+
+  /.well-known/jwks.json:
+    get:
+      tags: [System]
+      summary: Public JSON Web Key Set for JWT verification
+      responses:
+        "200":
+          description: Active public keys used to verify access JWT signatures
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+
+  # ---------------------------------------------------------------------------
+  # Authentication
+  # ---------------------------------------------------------------------------
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user identity
+      description: >
+        Creates a pending user identity using a phone number or email identifier.
+      parameters:
+        - name: X-SERVICE-ID
+          in: header
+          required: true
+          schema:
+            type: string
+            example: DIGIBANK
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Identity registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: Phone number or email already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericResponse"
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate user and create a session
+      description: >
+        Authenticates with identifier (phone number or email) and 6-digit PIN. If the device
+        is not trusted or MFA is required, returns 202 with an OTP challenge_id instead of tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSuccessResponse"
+        "202":
+          description: MFA / device verification required before issuing tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MFAChallengeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "423":
+          description: Account temporarily locked due to too many failed attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/auth/login/mfa:
+    post:
+      tags: [Auth]
+      summary: Complete MFA login challenge and issue session tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginMFARequest"
+      responses:
+        "200":
+          description: MFA verified and session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token and issue a new access token
+      description: >
+        Validates the refresh token hash and rotates it within the same token family.
+        If a previously rotated (replayed) token is submitted, the entire token family
+        is revoked immediately and 401 is returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: Token pair rotated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke current session
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: Current session revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke all active sessions for the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: All sessions revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ---------------------------------------------------------------------------
+  # OTP Verification
+  # ---------------------------------------------------------------------------
+  /api/v1/otp/send:
+    post:
+      tags: [OTP]
+      summary: Send an OTP verification challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendOTPRequest"
+      responses:
+        "200":
+          description: OTP challenge created and dispatched
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendOTPResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/otp/verify:
+    post:
+      tags: [OTP]
+      summary: Verify an OTP code
+      description: >
+        Verifies the OTP code and returns a short-lived single-use verification_token
+        that can be submitted to /auth/register, /identity/password/reset, etc.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyOTPRequest"
+      responses:
+        "200":
+          description: OTP verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyOTPResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ---------------------------------------------------------------------------
+  # Identity & Credentials
+  # ---------------------------------------------------------------------------
+  /api/v1/identity/me:
+    get:
+      tags: [Identity]
+      summary: Get current user's identity and security status
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Current user identity details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityProfileResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/identity/password:
+    put:
+      tags: [Identity]
+      summary: Change current user's password
+      description: Updates password and optionally revokes all other active sessions.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password updated
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/identity/password/reset:
+    post:
+      tags: [Identity]
+      summary: Reset forgotten password using a verified OTP token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "204":
+          description: Password reset and all existing sessions revoked
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/identity/pin:
+    post:
+      tags: [Identity]
+      summary: Create initial 6-digit PIN
+      description: >
+        Sets the user's 6-digit login & transaction PIN right after OTP verification
+        and registration, before proceeding to bank application onboarding.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetPINRequest"
+      responses:
+        "201":
+          description: PIN created
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: PIN already set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [Identity]
+      summary: Change existing 6-digit PIN
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePINRequest"
+      responses:
+        "204":
+          description: PIN updated
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/identity/pin/reset:
+    post:
+      tags: [Identity]
+      summary: Reset forgotten 6-digit PIN using a verified OTP token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPINRequest"
+      responses:
+        "204":
+          description: PIN reset and all existing sessions revoked
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/identity/pin/verify:
+    post:
+      tags: [Identity]
+      summary: Verify transaction PIN for sensitive operations
+      description: >
+        Verifies the user's 6-digit PIN and returns a short-lived signed pin_token
+        (e.g. 60s TTL) to authorize high-risk actions in payment-service.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyPINRequest"
+      responses:
+        "200":
+          description: PIN verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyPINResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "423":
+          description: PIN locked due to repeated failed attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ---------------------------------------------------------------------------
+  # Sessions
+  # ---------------------------------------------------------------------------
+  /api/v1/sessions:
+    get:
+      tags: [Sessions]
+      summary: List active sessions for the current user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Active sessions list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/sessions/{session_id}:
+    delete:
+      tags: [Sessions]
+      summary: Revoke a specific session belonging to the current user
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Session revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ---------------------------------------------------------------------------
+  # Devices
+  # ---------------------------------------------------------------------------
+  /api/v1/identity/device:
+    post:
+      tags: [Devices]
+      summary: Bind a trusted device after OTP verification
+      description: >
+        Binds and marks a device as trusted for the user after they have verified
+        their identity via OTP (either phone number or email). Call POST /api/v1/otp/send
+        and POST /api/v1/otp/verify first to obtain the single-use verification_token.
+      security:
+        - BearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BindDeviceRequest"
+      responses:
+        "201":
+          description: Device bound and marked as trusted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindDeviceResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Device conflict or maximum trusted devices limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/devices:
+    get:
+      tags: [Devices]
+      summary: List registered devices for the current user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Registered devices list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/devices/{device_id}:
+    delete:
+      tags: [Devices]
+      summary: Revoke a device and terminate all its active sessions
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Device and associated sessions revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ---------------------------------------------------------------------------
+  # Internal Service-to-Service APIs
+  # ---------------------------------------------------------------------------
+  /internal/v1/tokens/introspect:
+    post:
+      tags: [Internal]
+      summary: Validate an access token and check live session/user status
+      description: >
+        Used by API Gateway or downstream services when real-time revocation checking
+        is required beyond stateless JWT signature verification.
+      security:
+        - InternalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          description: Introspection result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenIntrospectResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /internal/v1/users/{user_id}:
+    get:
+      tags: [Internal]
+      summary: Fetch user identity summary by user_id
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User identity summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityProfileResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /internal/v1/users/{user_id}/link-customer:
+    post:
+      tags: [Internal]
+      summary: Link a customer_id from customer-service to an identity user
+      description: >
+        Called by application-service or customer-service once KYC and bank
+        onboarding are approved.
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_id]
+              properties:
+                customer_id:
+                  type: string
+                  example: cust_01JH7W9C2M5Y8K1N3P4Q6R7S8T
+      responses:
+        "200":
+          description: Customer linked successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityProfileResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: User is already linked to a different customer_id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /internal/v1/users/{user_id}/sessions/revoke-all:
+    post:
+      tags: [Internal]
+      summary: Force-revoke all sessions for a user (fraud/compliance/support)
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  example: FRAUD_SUSPECTED
+                lock_account:
+                  type: boolean
+                  default: false
+      responses:
+        "204":
+          description: All sessions revoked
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    InternalServiceAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Service-Token
+
+  responses:
+    BadRequest:
+      description: Validation or malformed request error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked credentials/token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    DeviceInfo:
+      type: object
+      required: [device_id, device_type]
+      properties:
+        device_id:
+          type: string
+          example: dev_9f8e7d6c5b4a
+        device_name:
+          type: string
+          example: iPhone 16 Pro
+        device_type:
+          type: string
+          enum: [IOS, ANDROID, WEB]
+        os_version:
+          type: string
+          example: iOS 18.2
+        app_version:
+          type: string
+          example: 1.0.0
+        push_token:
+          type: string
+        biometric_public_key:
+          type: string
+          description: Optional device public key for biometric challenge-response login
+
+    BindDeviceRequest:
+      type: object
+      required: [verification_token, device]
+      properties:
+        verification_token:
+          type: string
+          description: >
+            Single-use token returned by POST /api/v1/otp/verify after verifying
+            user identity via phone number (SMS/WHATSAPP) or email (EMAIL).
+        device:
+          $ref: "#/components/schemas/DeviceInfo"
+
+    BindDeviceResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/DeviceSummary"
+
+    RegisterRequest:
+      type: object
+      required: [type, identifier]
+      properties:
+        type:
+          type: string
+          enum: [PHONE_NUMBER, EMAIL]
+          example: PHONE_NUMBER
+        identifier:
+          type: string
+          description: User login identifier — either an E.164 phone number or an email address
+          example: "+62881115556666"
+
+    GenericResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          example: true
+        error:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [identifier, pin, device]
+      properties:
+        identifier:
+          type: string
+          description: E.164 phone number or email address
+          example: "+6281234567890"
+        pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+          format: password
+          example: "123456"
+        device:
+          $ref: "#/components/schemas/DeviceInfo"
+
+    LoginMFARequest:
+      type: object
+      required: [challenge_id, code, device]
+      properties:
+        challenge_id:
+          type: string
+        code:
+          type: string
+          example: "123456"
+        trust_device:
+          type: boolean
+          default: true
+        device:
+          $ref: "#/components/schemas/DeviceInfo"
+
+    RefreshTokenRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          description: Access token TTL in seconds
+          example: 900
+        refresh_expires_in:
+          type: integer
+          description: Refresh token TTL in seconds
+          example: 2592000
+        session_id:
+          type: string
+
+    AuthSuccessResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            user:
+              $ref: "#/components/schemas/IdentityProfile"
+            tokens:
+              $ref: "#/components/schemas/TokenResponse"
+
+    MFAChallengeResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            mfa_required:
+              type: boolean
+              example: true
+            challenge_id:
+              type: string
+            channel:
+              type: string
+              enum: [SMS, EMAIL, WHATSAPP]
+            masked_target:
+              type: string
+              example: "+62812****7890"
+            expires_in:
+              type: integer
+              example: 300
+
+    SendOTPRequest:
+      type: object
+      required: [target, channel, purpose]
+      properties:
+        target:
+          type: string
+          example: "+6281234567890"
+        channel:
+          type: string
+          enum: [SMS, EMAIL, WHATSAPP]
+        purpose:
+          type: string
+          enum:
+            [
+              REGISTER,
+              LOGIN_MFA,
+              DEVICE_BIND,
+              RESET_PASSWORD,
+              RESET_PIN,
+              CHANGE_PHONE,
+            ]
+
+    SendOTPResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            challenge_id:
+              type: string
+            expires_in:
+              type: integer
+              example: 300
+            resend_after:
+              type: integer
+              example: 60
+
+    VerifyOTPRequest:
+      type: object
+      required: [challenge_id, code]
+      properties:
+        challenge_id:
+          type: string
+        code:
+          type: string
+          example: "123456"
+
+    VerifyOTPResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            verified:
+              type: boolean
+              example: true
+            verification_token:
+              type: string
+            expires_in:
+              type: integer
+              example: 600
+
+    IdentityProfile:
+      type: object
+      properties:
+        user_id:
+          type: string
+        customer_id:
+          type: string
+          nullable: true
+        phone_number:
+          type: string
+          nullable: true
+        phone_verified:
+          type: boolean
+        email:
+          type: string
+          nullable: true
+        email_verified:
+          type: boolean
+        status:
+          type: string
+          enum: [PENDING_VERIFICATION, ACTIVE, LOCKED, SUSPENDED, CLOSED]
+        has_pin:
+          type: boolean
+        mfa_enabled:
+          type: boolean
+        last_login_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    IdentityProfileResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/IdentityProfile"
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          type: string
+          minLength: 8
+          format: password
+        revoke_other_sessions:
+          type: boolean
+          default: true
+
+    ResetPasswordRequest:
+      type: object
+      required: [verification_token, new_password]
+      properties:
+        verification_token:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          format: password
+
+    SetPINRequest:
+      type: object
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+          example: "123456"
+
+    ChangePINRequest:
+      type: object
+      required: [current_pin, new_pin]
+      properties:
+        current_pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+        new_pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+
+    ResetPINRequest:
+      type: object
+      required: [verification_token, new_pin]
+      properties:
+        verification_token:
+          type: string
+          description: Single-use token returned by POST /api/v1/otp/verify (purpose=RESET_PIN)
+        new_pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+          example: "654321"
+
+    VerifyPINRequest:
+      type: object
+      required: [pin, action]
+      properties:
+        pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+        action:
+          type: string
+          description: Operation being authorized (e.g. TRANSFER, LIMIT_CHANGE)
+          example: TRANSFER
+
+    VerifyPINResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            pin_token:
+              type: string
+            expires_in:
+              type: integer
+              example: 60
+
+    SessionSummary:
+      type: object
+      properties:
+        session_id:
+          type: string
+        device_id:
+          type: string
+          nullable: true
+        device_name:
+          type: string
+          nullable: true
+        device_type:
+          type: string
+          nullable: true
+        ip_address:
+          type: string
+          nullable: true
+        current:
+          type: boolean
+        last_active_at:
+          type: string
+          format: date-time
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    SessionListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionSummary"
+
+    DeviceSummary:
+      type: object
+      properties:
+        device_id:
+          type: string
+        device_name:
+          type: string
+          nullable: true
+        device_type:
+          type: string
+          enum: [IOS, ANDROID, WEB]
+        is_trusted:
+          type: boolean
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_ip:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    DeviceListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeviceSummary"
+
+    TokenIntrospectResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        user_id:
+          type: string
+        customer_id:
+          type: string
+          nullable: true
+        session_id:
+          type: string
+        device_id:
+          type: string
+          nullable: true
+        status:
+          type: string
+        exp:
+          type: integer
+          format: int64
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: INVALID_CREDENTIALS
+            message:
+              type: string
+              example: Invalid phone number or password
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  reason:
+                    type: string

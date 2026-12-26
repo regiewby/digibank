@@ -27,6 +27,11 @@ func TestTranslateMySQLError(t *testing.T) {
 			want:  data.ErrRecordNotFound,
 		},
 		{
+			name:  "already ErrRecordNotFound stays ErrRecordNotFound",
+			input: data.ErrRecordNotFound,
+			want:  data.ErrRecordNotFound,
+		},
+		{
 			name:  "gorm record not found maps to ErrRecordNotFound",
 			input: errors.New("record not found"),
 			want:  data.ErrRecordNotFound,
@@ -34,6 +39,11 @@ func TestTranslateMySQLError(t *testing.T) {
 		{
 			name:  "MySQL 1062 maps to ErrDuplicateEntry",
 			input: errors.New("Error 1062 (23000): Duplicate entry '+62881115556666' for key 'users.uk_users_phone_number'"),
+			want:  data.ErrDuplicateEntry,
+		},
+		{
+			name:  "already ErrDuplicateEntry stays ErrDuplicateEntry",
+			input: data.ErrDuplicateEntry,
 			want:  data.ErrDuplicateEntry,
 		},
 		{
@@ -103,6 +113,16 @@ func TestTranslateMySQLError(t *testing.T) {
 			input: errors.New("duplicated key not allowed"),
 			want:  data.ErrDuplicateEntry,
 		},
+		{
+			name:  "GORM foreign key fallback",
+			input: errors.New("violates foreign key constraint"),
+			want:  data.ErrForeignKeyViolation,
+		},
+		{
+			name:  "GORM check constraint fallback",
+			input: errors.New("violates check constraint"),
+			want:  data.ErrCheckConstraintViolation,
+		},
 	}
 
 	for _, tc := range tests {
@@ -126,10 +146,21 @@ func TestTranslateMySQLError(t *testing.T) {
 		})
 	}
 
-	t.Run("unknown error is returned unchanged", func(t *testing.T) {
-		orig := errors.New("some custom error")
-		if got := data.TranslateMySQLError(orig); got != orig {
-			t.Fatalf("expected original error unchanged, got %v", got)
+	t.Run("IsRetryable returns false for nil", func(t *testing.T) {
+		if data.IsRetryable(nil) {
+			t.Fatalf("expected IsRetryable(nil) to be false")
+		}
+	})
+
+	t.Run("unknown error and unrecognized MySQL code are returned unchanged", func(t *testing.T) {
+		for _, orig := range []error{
+			errors.New("some custom error"),
+			errors.New("Error 9999 (HY000): Unknown custom error"),
+		} {
+			got := data.TranslateMySQLError(orig)
+			if !errors.Is(got, orig) || got.Error() != orig.Error() {
+				t.Fatalf("expected original error unchanged, got %v", got)
+			}
 		}
 	})
 }
