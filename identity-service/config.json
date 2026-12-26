@@ -14,7 +14,7 @@
     "password": "rootpass",
     "host": "localhost",
     "port": 3306,
-    "name": "application_service",
+    "name": "identity_service",
     "pool": {
       "idle": 10,
       "max": 100,
@@ -44,7 +44,7 @@
     "bufferSize": 10000,
     "logLevel": 2,
     "stacktraceLevel": 4,
-    "logFormat": "cglsdebug"
+    "logFormat": "cgls"
   },
   "kafka": {
     "bootstrap.servers": "localhost:9092",

@@ -1,0 +1,11 @@
+.git
+.env
+vendor/
+tmp/
+*.out
+*.html
+*.test
+.DS_Store
+deploy/
+api/
+db/
