@@ -135,15 +135,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata
+      - name: Compute image tag
         id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/digibank-${{ inputs.service-name }}
-          tags: |
-            type=sha,prefix=sha-
-            type=ref,event=branch
-            type=raw,value=latest,enable={{is_default_branch}}
+        run: |
+          OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            COMMIT_ID="${{ github.event.pull_request.head.sha }}"
+            TAG="${{ inputs.service-name }}-${COMMIT_ID:0:7}"
+          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/master" ]]; then
+            COMMIT_ID="${{ github.sha }}"
+            TAG="rc-${{ inputs.service-name }}-${COMMIT_ID:0:7}"
+          else
+            COMMIT_ID="${{ github.sha }}"
+            TAG="${{ inputs.service-name }}-${COMMIT_ID:0:7}"
+          fi
+          IMAGE="ghcr.io/${OWNER}/digibank-${{ inputs.service-name }}:${TAG}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "image=${IMAGE}" >> "${GITHUB_OUTPUT}"
+          echo "Computed image tag: ${IMAGE}"
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
@@ -151,10 +160,16 @@ jobs:
           context: ${{ inputs.service-dir }}
           file: ${{ inputs.dockerfile }}
           push: ${{ inputs.push-image }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ steps.meta.outputs.image }}
           build-args: |
             SERVICE_NAME=${{ inputs.service-name }}
             SERVICE_PORT=${{ inputs.service-port }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Publish image tag to job summary
+        run: |
+          echo "### Docker Image (${{ inputs.service-name }})" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- **Tag**: \`${{ steps.meta.outputs.tag }}\`" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- **Image**: \`${{ steps.meta.outputs.image }}\`" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- **Pushed**: \`${{ inputs.push-image }}\`" >> "${GITHUB_STEP_SUMMARY}"

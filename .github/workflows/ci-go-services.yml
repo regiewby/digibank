@@ -71,7 +71,7 @@ jobs:
       service-name: identity-service
       dockerfile: identity-service/deploy/docker/identity-service/Dockerfile
       service-port: "8082"
-      push-image: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+      push-image: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     secrets: inherit
 
   customer-service:
@@ -83,7 +83,7 @@ jobs:
       service-name: customer-service
       dockerfile: apps-ci/docker/go-service.Dockerfile
       service-port: "8086"
-      push-image: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+      push-image: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     secrets: inherit
 
   application-service:
@@ -95,7 +95,7 @@ jobs:
       service-name: application-service
       dockerfile: apps-ci/docker/go-service.Dockerfile
       service-port: "8081"
-      push-image: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+      push-image: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     secrets: inherit
 
   ci-gate:
