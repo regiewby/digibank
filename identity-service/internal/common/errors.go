@@ -12,18 +12,22 @@ type ErrorCode string
 
 const (
 	ErrCode_BadRequest          ErrorCode = "BAD_REQUEST"
+	ErrCode_Unauthorized        ErrorCode = "UNAUTHORIZED"
 	ErrCode_Forbidden           ErrorCode = "FORBIDDEN"
 	ErrCode_ResourceNotFound    ErrorCode = "RESOURCE_NOT_FOUND"
 	ErrCode_Conflict            ErrorCode = "CONFLICT"
+	ErrCode_Locked              ErrorCode = "LOCKED"
 	ErrCode_InternalServerError ErrorCode = "INTERNAL_SERVER_ERROR"
 	ErrCode_Unregistered        ErrorCode = "UNREGISTERED_ERRCODE"
 )
 
 var ErrorMappings = map[ErrorCode]ErrorMapping{
 	ErrCode_BadRequest:          {HTTPCode: http.StatusBadRequest, Message: "request has invalid parameter(s) or header(s)."},
+	ErrCode_Unauthorized:        {HTTPCode: http.StatusUnauthorized, Message: "authentication required or invalid credentials."},
 	ErrCode_Forbidden:           {HTTPCode: http.StatusForbidden, Message: "the operation is forbidden."},
 	ErrCode_ResourceNotFound:    {HTTPCode: http.StatusNotFound, Message: "resource not found."},
 	ErrCode_Conflict:            {HTTPCode: http.StatusConflict, Message: "resource already exists."},
+	ErrCode_Locked:              {HTTPCode: http.StatusLocked, Message: "resource is temporarily locked due to too many failed attempts."},
 	ErrCode_InternalServerError: {HTTPCode: http.StatusInternalServerError, Message: "There is a problem on our end. Please try again later."},
 	ErrCode_Unregistered:        {HTTPCode: http.StatusInternalServerError, Message: "an unexpected error occurred."},
 }

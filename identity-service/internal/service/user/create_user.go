@@ -35,8 +35,7 @@ func (s *UserServiceImpl) Create(ctx context.Context, req *model.SignupRequest) 
 	}
 
 	newUser := &entity.User{
-		IdentifierType: req.Type,
-		Status:         entity.UserStatusPendingVerification,
+		Status: entity.UserStatusPendingVerification,
 	}
 
 	switch req.Type {
@@ -92,11 +91,6 @@ func (s *UserServiceImpl) Create(ctx context.Context, req *model.SignupRequest) 
 		slog.FromContext(ctx).Error(logTag, "failed to create user", slog.Err(err))
 		return nil, common.NewServiceError(common.ErrCode_InternalServerError, nil)
 	}
-
-	slog.FromContext(ctx).Info(logTag, "user created",
-		slog.String(slog.TagUserID, newUser.UserID),
-		slog.String("identifier_type", string(req.Type)),
-	)
 
 	return &model.GenericResponse{
 		Success: true,
