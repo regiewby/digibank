@@ -1,18 +1,19 @@
 package config
 
 type AppConfig struct {
-	Name        string      `json:"name"`
-	ServiceName string      `json:"serviceName"`
-	Env         string      `json:"env"`
-	Host        string      `json:"host"`
-	Port        int         `json:"port"`
-	OwnerInfo   OwnerInfo   `json:"ownerInfo"`
-	Database    Database    `json:"database"`
-	RedisConfig RedisConfig `json:"redisConfig"`
-	Statsd      Statsd      `json:"statsd"`
-	Trace       Trace       `json:"trace"`
-	Logger      Logger      `json:"logger"`
-	Kafka       KafkaConfig `json:"kafka"`
+	Name        string         `json:"name"`
+	ServiceName string         `json:"serviceName"`
+	Env         string         `json:"env"`
+	Host        string         `json:"host"`
+	Port        int            `json:"port"`
+	OwnerInfo   OwnerInfo      `json:"ownerInfo"`
+	Database    Database       `json:"database"`
+	RedisConfig RedisConfig    `json:"redisConfig"`
+	Statsd      Statsd         `json:"statsd"`
+	Trace       Trace          `json:"trace"`
+	Logger      Logger         `json:"logger"`
+	Kafka       KafkaConfig    `json:"kafka"`
+	Temporal    TemporalConfig `json:"temporal"`
 }
 
 type OwnerInfo struct {
@@ -74,4 +75,13 @@ type KafkaConfig struct {
 	GroupID          string `json:"group.id"`
 	AutoOffsetReset  string `json:"auto.offset.reset"`
 	ProducerEnabled  bool   `json:"producer.enabled"`
+}
+
+type TemporalConfig struct {
+	HostPort         string `json:"hostPort"`
+	Namespace        string `json:"namespace"`
+	TaskQueue        string `json:"taskQueue"`
+	DraftExpiryHours int    `json:"draftExpiryHours"`
+	ExpireDraftCron  string `json:"expireDraftCron"`
+	Enabled          bool   `json:"enabled"`
 }

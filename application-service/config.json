@@ -44,12 +44,20 @@
     "bufferSize": 10000,
     "logLevel": 2,
     "stacktraceLevel": 4,
-    "logFormat": "cglsdebug"
+    "logFormat": "cgls"
   },
   "kafka": {
     "bootstrap.servers": "localhost:9092",
     "group.id": "application-service",
     "auto.offset.reset": "earliest",
     "producer.enabled": true
+  },
+  "temporal": {
+    "hostPort": "127.0.0.1:7233",
+    "namespace": "default",
+    "taskQueue": "application-onboarding-queue",
+    "draftExpiryHours": 48,
+    "expireDraftCron": "0 * * * *",
+    "enabled": true
   }
 }
