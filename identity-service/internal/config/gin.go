@@ -28,7 +28,7 @@ func NewGinEngine(appCfg *config.AppConfig) *gin.Engine {
 	engine.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"*"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Request-ID", "X-Trace-ID", "X-SERVICE-ID", "X-Idempotency-Key"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Request-ID", "X-Trace-ID", "X-SERVICE-ID", "X-SESSION-ID", "X-Idempotency-Key"},
 		ExposeHeaders:    []string{"Content-Length", "X-Request-ID", "X-Trace-ID"},
 		AllowCredentials: false,
 		MaxAge:           12 * time.Hour,

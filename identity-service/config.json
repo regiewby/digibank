@@ -42,9 +42,9 @@
   "logger": {
     "workerCount": 10,
     "bufferSize": 10000,
-    "logLevel": 2,
+    "logLevel": 1,
     "stacktraceLevel": 4,
-    "logFormat": "cgls"
+    "logFormat": "json"
   },
   "kafka": {
     "bootstrap.servers": "localhost:9092",
