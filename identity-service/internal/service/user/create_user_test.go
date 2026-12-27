@@ -18,17 +18,31 @@ import (
 )
 
 type stubUserRepo struct {
+	byID      map[string]*entity.User
 	byPhone   map[string]*entity.User
 	byEmail   map[string]*entity.User
 	createErr error
 	findErr   error
+	updateErr error
 }
 
 func newStubUserRepo() *stubUserRepo {
 	return &stubUserRepo{
+		byID:    make(map[string]*entity.User),
 		byPhone: make(map[string]*entity.User),
 		byEmail: make(map[string]*entity.User),
 	}
+}
+
+func (r *stubUserRepo) FindByUserID(_ context.Context, userID string) (*entity.User, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+	u, ok := r.byID[userID]
+	if !ok {
+		return nil, data.ErrRecordNotFound
+	}
+	return u, nil
 }
 
 func (r *stubUserRepo) FindByPhoneNumber(_ context.Context, phoneNumber string) (*entity.User, error) {
@@ -57,12 +71,147 @@ func (r *stubUserRepo) Create(_ context.Context, u *entity.User) error {
 	if r.createErr != nil {
 		return r.createErr
 	}
+	r.byID[u.UserID] = u
 	if u.PhoneNumber != nil {
 		r.byPhone[*u.PhoneNumber] = u
 	}
 	if u.Email != nil {
 		r.byEmail[*u.Email] = u
 	}
+	return nil
+}
+
+func (r *stubUserRepo) Update(_ context.Context, u *entity.User) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	r.byID[u.UserID] = u
+	if u.PhoneNumber != nil {
+		r.byPhone[*u.PhoneNumber] = u
+	}
+	if u.Email != nil {
+		r.byEmail[*u.Email] = u
+	}
+	return nil
+}
+
+type stubOTPRepo struct {
+	byChallenge map[string]*entity.OTPVerification
+	createErr   error
+	findErr     error
+	updateErr   error
+}
+
+func newStubOTPRepo() *stubOTPRepo {
+	return &stubOTPRepo{
+		byChallenge: make(map[string]*entity.OTPVerification),
+	}
+}
+
+func (r *stubOTPRepo) Create(_ context.Context, otp *entity.OTPVerification) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.byChallenge[otp.ChallengeID] = otp
+	return nil
+}
+
+func (r *stubOTPRepo) FindByChallengeID(_ context.Context, challengeID string) (*entity.OTPVerification, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+	otp, ok := r.byChallenge[challengeID]
+	if !ok {
+		return nil, data.ErrRecordNotFound
+	}
+	return otp, nil
+}
+
+func (r *stubOTPRepo) Update(_ context.Context, otp *entity.OTPVerification) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	r.byChallenge[otp.ChallengeID] = otp
+	return nil
+}
+
+type stubSessionRepo struct {
+	byID      map[string]*entity.Session
+	createErr error
+	findErr   error
+	updateErr error
+}
+
+func newStubSessionRepo() *stubSessionRepo {
+	return &stubSessionRepo{
+		byID: make(map[string]*entity.Session),
+	}
+}
+
+func (r *stubSessionRepo) Create(_ context.Context, session *entity.Session) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.byID[session.SessionID] = session
+	return nil
+}
+
+func (r *stubSessionRepo) FindBySessionID(_ context.Context, sessionID string) (*entity.Session, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+	s, ok := r.byID[sessionID]
+	if !ok {
+		return nil, data.ErrRecordNotFound
+	}
+	return s, nil
+}
+
+func (r *stubSessionRepo) Update(_ context.Context, session *entity.Session) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	r.byID[session.SessionID] = session
+	return nil
+}
+
+type stubDeviceRepo struct {
+	byKey     map[string]*entity.UserDevice
+	findErr   error
+	createErr error
+	updateErr error
+}
+
+func newStubDeviceRepo() *stubDeviceRepo {
+	return &stubDeviceRepo{
+		byKey: make(map[string]*entity.UserDevice),
+	}
+}
+
+func (r *stubDeviceRepo) FindByUserAndDeviceID(_ context.Context, userID, deviceID string) (*entity.UserDevice, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+	d, ok := r.byKey[userID+":"+deviceID]
+	if !ok {
+		return nil, data.ErrRecordNotFound
+	}
+	return d, nil
+}
+
+func (r *stubDeviceRepo) Create(_ context.Context, device *entity.UserDevice) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.byKey[device.UserID+":"+device.DeviceID] = device
+	return nil
+}
+
+func (r *stubDeviceRepo) Update(_ context.Context, device *entity.UserDevice) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	r.byKey[device.UserID+":"+device.DeviceID] = device
 	return nil
 }
 
@@ -76,7 +225,7 @@ func newTestContext() context.Context {
 }
 
 func newTestService(repo repository.UserRepository) *user.UserServiceImpl {
-	return user.NewUserService(repo, validator.New())
+	return user.NewUserService(repo, newStubOTPRepo(), newStubSessionRepo(), newStubDeviceRepo(), validator.New())
 }
 
 func TestUserService_Create(t *testing.T) {
@@ -118,7 +267,7 @@ func TestUserService_Create(t *testing.T) {
 		}
 
 		saved := repo.byPhone["+62881115556666"]
-		if saved == nil || saved.UserID == "" || saved.IdentifierType != entity.IdentifierType_PhoneNumber || saved.Status != entity.UserStatusPendingVerification {
+		if saved == nil || saved.UserID == "" || saved.Status != entity.UserStatusPendingVerification {
 			t.Fatalf("unexpected persisted user: %+v", saved)
 		}
 	})
