@@ -6,6 +6,8 @@
 *.dylib
 *.test
 *.out
+*.vscode
+*.idea
 tmp/
 
 # Go vendor directory
