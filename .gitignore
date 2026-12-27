@@ -8,6 +8,7 @@
 *.out
 *.vscode
 *.idea
+*.next
 tmp/
 
 # Go vendor directory
@@ -18,3 +19,5 @@ vendor/
 
 # OS files
 .DS_Store
+
+node_modules/
